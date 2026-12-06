@@ -87,9 +87,16 @@ Then uncomment the `mcp.json` volume in `docker-compose.yml`, set `MCP_CONFIG=/a
 ```python
 from tg_agent.tools import tool
 
-@tool("weather", "Get weather for a city", {
-    "type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"],
-})
+
+@tool(
+    "weather",
+    "Get weather for a city",
+    {
+        "type": "object",
+        "properties": {"city": {"type": "string"}},
+        "required": ["city"],
+    },
+)
 async def weather(ctx, args):
     return f"It's sunny in {args['city']}"
 ```
