@@ -1,0 +1,7 @@
+# Minimal SearXNG config for tg-agent: enables the JSON API used by the web_search tool.
+use_default_settings: true
+server:
+  limiter: false
+  image_proxy: false
+search:
+  formats: [html, json]
