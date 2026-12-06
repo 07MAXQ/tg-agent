@@ -7,6 +7,8 @@ import sys
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
 
@@ -21,7 +23,7 @@ from tg_agent.tools.builtin import builtin_tools
 log = logging.getLogger("tg_agent")
 
 
-async def run(settings: Settings) -> None:
+async def run(settings: Settings, handle_signals: bool = True) -> None:
     settings.workspace_dir.mkdir(parents=True, exist_ok=True)
     memory = Memory(settings.db_path)
     await memory.connect()
@@ -56,7 +58,10 @@ async def run(settings: Settings) -> None:
         ),
     )
 
-    bot = Bot(settings.telegram_token)
+    session = None
+    if settings.telegram_api_url:
+        session = AiohttpSession(api=TelegramAPIServer.from_base(settings.telegram_api_url, is_local=False))
+    bot = Bot(settings.telegram_token, session=session)
     dp = build_dispatcher(agent, memory, registry, settings.allowed_users)
     reminders = asyncio.create_task(reminder_loop(bot, memory))
     try:
@@ -65,7 +70,7 @@ async def run(settings: Settings) -> None:
         log.info("Started @%s with model %s and %d tools", me.username, settings.llm_model, len(registry))
         if not settings.allowed_users:
             log.warning("ALLOWED_USERS is empty: anyone can use this bot and spend your LLM credits!")
-        await dp.start_polling(bot)
+        await dp.start_polling(bot, handle_signals=handle_signals)
     finally:
         reminders.cancel()
         with contextlib.suppress(asyncio.CancelledError):

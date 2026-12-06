@@ -5,6 +5,7 @@ import contextlib
 import logging
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
@@ -21,20 +22,22 @@ from tg_agent.tools.builtin import resolve_in_workspace
 
 log = logging.getLogger(__name__)
 
+INLINE_FILE_BYTES = 8000
+
 HELP = (
-    "I'm your personal AI agent. Just write to me.\n\n"
-    "I can search the web, read pages, remember facts, keep files and set reminders.\n\n"
-    "/reset — clear conversation history\n"
-    "/memory — show saved facts (/forget_all to wipe)\n"
-    "/reminders — pending reminders\n"
-    "/files — files in your workspace, /get <path> to download\n"
-    "/tools — available tools\n"
-    "/id — your Telegram id"
+    "Just write to me like in a normal chat.\n\n"
+    "I can search the web, read pages, remember things about you, work with files and set reminders.\n\n"
+    "/reset - clear chat history\n"
+    "/memory - what I remember about you (/forget_all deletes it)\n"
+    "/reminders - pending reminders\n"
+    "/files - your files, /get <path> to download one\n"
+    "/tools - list of tools\n"
+    "/id - your Telegram id"
 )
 
 BOT_COMMANDS = [
-    BotCommand(command="help", description="What can you do?"),
-    BotCommand(command="reset", description="Clear conversation history"),
+    BotCommand(command="help", description="Help"),
+    BotCommand(command="reset", description="Clear chat history"),
     BotCommand(command="memory", description="Saved facts"),
     BotCommand(command="reminders", description="Pending reminders"),
     BotCommand(command="files", description="Workspace files"),
@@ -55,7 +58,7 @@ class AllowlistMiddleware(BaseMiddleware):
         user = data.get("event_from_user")
         if self.allowed and (user is None or user.id not in self.allowed):
             if isinstance(event, Message) and user is not None:
-                await event.answer(f"Access denied. Your Telegram id is {user.id} — add it to ALLOWED_USERS.")
+                await event.answer(f"Access denied. Your Telegram id is {user.id}, add it to ALLOWED_USERS.")
             return None
         return await handler(event, data)
 
@@ -92,7 +95,7 @@ def build_router(agent: Agent, memory: Memory, registry: ToolRegistry) -> Router
     @router.message(Command("reset"))
     async def cmd_reset(message: Message) -> None:
         await memory.clear_history(message.chat.id)
-        await message.answer("History cleared. Saved facts are kept (/memory).", parse_mode=None)
+        await message.answer("History cleared. Saved facts stay, see /memory.", parse_mode=None)
 
     @router.message(Command("memory"))
     async def cmd_memory(message: Message) -> None:
@@ -110,7 +113,7 @@ def build_router(agent: Agent, memory: Memory, registry: ToolRegistry) -> Router
         items = await memory.reminders(message.chat.id)
         tz = agent.config.tz
         text = (
-            "\n".join(f"#{r.id} {r.due_at.astimezone(tz):%Y-%m-%d %H:%M} — {r.text}" for r in items)
+            "\n".join(f"#{r.id} {r.due_at.astimezone(tz):%Y-%m-%d %H:%M}  {r.text}" for r in items)
             if items
             else "No pending reminders."
         )
@@ -118,7 +121,7 @@ def build_router(agent: Agent, memory: Memory, registry: ToolRegistry) -> Router
 
     @router.message(Command("tools"))
     async def cmd_tools(message: Message) -> None:
-        lines = [f"• {t.name} — {t.description.splitlines()[0][:100]}" for t in registry.tools]
+        lines = [f"{t.name}: {t.description.splitlines()[0][:100]}" for t in registry.tools]
         await send_long(message, "\n".join(lines) or "No tools.")
 
     @router.message(Command("files"))
@@ -160,11 +163,14 @@ def build_router(agent: Agent, memory: Memory, registry: ToolRegistry) -> Router
         doc = message.document
         ws = workspace / str(message.chat.id) / "uploads"
         ws.mkdir(parents=True, exist_ok=True)
-        name = (doc.file_name or f"{doc.file_unique_id}").replace("/", "_")
+        name = Path(doc.file_name or "").name.strip(".") or doc.file_unique_id
         dest = ws / name
         await message.bot.download(doc, destination=dest)
         note = f"[User uploaded a file: uploads/{name}, {doc.file_size or 0} bytes]"
-        await ask_agent(message, f"{note}\n{message.caption or 'Take a look at this file.'}")
+        content = inline_text(dest)
+        if content is not None:
+            note += f"\nFile content:\n{content}"
+        await ask_agent(message, f"{note}\n\n{message.caption or 'Take a look at this file.'}")
 
     @router.message(F.text)
     async def on_text(message: Message) -> None:
@@ -173,12 +179,22 @@ def build_router(agent: Agent, memory: Memory, registry: ToolRegistry) -> Router
     return router
 
 
+def inline_text(path: Path, limit: int = INLINE_FILE_BYTES) -> str | None:
+    """Text of a small uploaded file, so the model sees it without a read_file call."""
+    if path.stat().st_size > limit:
+        return None
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 async def reminder_loop(bot: Bot, memory: Memory, interval: float = 15.0) -> None:
     while True:
         try:
             for r in await memory.due_reminders():
                 try:
-                    await bot.send_message(r.chat_id, f"⏰ Reminder: {r.text}", parse_mode=None)
+                    await bot.send_message(r.chat_id, f"Reminder: {r.text}", parse_mode=None)
                 finally:
                     await memory.complete_reminder(r.id)
         except Exception:

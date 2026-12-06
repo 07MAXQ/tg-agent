@@ -1,59 +1,99 @@
 # tg-agent
 
-**Self-hosted AI agent in Telegram.** Memory, web search, files, reminders and [MCP](https://modelcontextprotocol.io) tools, powered by any OpenAI-compatible LLM (OpenAI, OpenRouter, Ollama, LM Studio, vLLM...). Starts with one `docker compose up`.
+Personal AI agent in Telegram that runs on your own server. You write to it like in a normal chat and it searches the web, reads pages, remembers facts about you, works with files and sets reminders. Works with any model that has an OpenAI-compatible API: OpenAI, OpenRouter, Ollama, LM Studio.
 
 [Русская версия](README.ru.md)
 
-## Features
+<img src="docs/images/chat.png" width="420" alt="Chat example">
 
-- **Any LLM**: OpenAI, OpenRouter, Ollama, local models. Anything that speaks the OpenAI Chat Completions API with tool calling.
-- **Long-term memory**: the agent saves facts about you (`remember`) and sees them in every conversation. Chat history is stored in SQLite.
-- **Web**: search via a bundled private [SearXNG](https://github.com/searxng/searxng) instance, plus reading web pages.
-- **Files**: send a document to the bot and the agent can read it. It can also create files, and you download them with `/get`.
-- **Reminders**: "remind me to call mom in 2 hours" sends you a Telegram message on time.
-- **MCP**: plug in any MCP server (GitHub, filesystem, databases, browsers...) with a Claude-Desktop-style `mcp.json`.
-- **Private by default**: only the Telegram ids in `ALLOWED_USERS` can talk to it. Your data stays on your server.
+## What it can do
 
-## Quick start
+- Works with any model that has an OpenAI-compatible API and tool calling.
+- Remembers facts about you between chats. History and facts are stored in SQLite.
+- Searches the web through its own SearXNG (started next to it by compose) and opens pages by link.
+- Reads documents you send and creates files itself. Download a file with `/get`.
+- Sets reminders: "remind me in 2 hours to call mom".
+- Connects MCP servers through `mcp.json`, same format as Claude Desktop.
+- Answers only to people whose Telegram id is in `ALLOWED_USERS`.
+
+## Install
+
+You need a server or a computer with Docker.
+
+**1. Create a bot.** Send `/newbot` to [@BotFather](https://t.me/BotFather), pick a name and copy the token.
+
+**2. Get a model key.** For example from [OpenRouter](https://openrouter.ai/keys) or OpenAI. With Ollama you don't need a key.
+
+**3. Download the project and fill in `.env`.**
 
 ```bash
-git clone https://github.com/07MAXQ/tg-agent && cd tg-agent
-cp .env.example .env    # set TELEGRAM_BOT_TOKEN, LLM_API_KEY, LLM_MODEL, ALLOWED_USERS
+git clone https://github.com/07MAXQ/tg-agent
+cd tg-agent
+cp .env.example .env
+```
+
+Open `.env` and set at least these three lines:
+
+```
+TELEGRAM_BOT_TOKEN=123456:ABC...
+LLM_API_KEY=sk-...
+LLM_MODEL=gpt-4o-mini
+```
+
+**4. Start it.**
+
+```bash
 docker compose up -d --build
 ```
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and copy the token.
-2. Start the bot and send `/id` to learn your Telegram id. Put it into `ALLOWED_USERS`, then run `docker compose up -d`.
-3. Chat.
+**5. Find your id and close the bot for strangers.** Send `/id` to the bot, it replies with a number. Put it into `.env`:
 
-### LLM providers
+```
+ALLOWED_USERS=123456789
+```
 
-| Provider | `LLM_BASE_URL` | `LLM_MODEL` example |
+and restart: `docker compose up -d`. While `ALLOWED_USERS` is empty anyone can write to the bot and spend your model money.
+
+Logs: `docker compose logs -f tg-agent`.
+
+### Which model to set
+
+| Where | `LLM_BASE_URL` | `LLM_MODEL` |
 |---|---|---|
-| OpenAI | *(empty)* | `gpt-4o-mini` |
-| OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini`, `anthropic/claude-3.5-sonnet` |
-| Ollama (on host) | `http://host.docker.internal:11434/v1` | `qwen2.5:7b`, `llama3.1` |
-| LM Studio | `http://host.docker.internal:1234/v1` | your loaded model |
+| OpenAI | empty | `gpt-4o-mini` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4o-mini` |
+| Ollama on the same machine | `http://host.docker.internal:11434/v1` | `qwen2.5:7b` |
+| LM Studio | `http://host.docker.internal:1234/v1` | name of the loaded model |
 
-The model must support tool or function calling.
+For Ollama put anything into `LLM_API_KEY`, for example `ollama`. Small local models (3b and less) are not great with tools, 7b and up is better.
 
 ### Without Docker
 
+You need Python 3.10 or newer.
+
 ```bash
-pip install -e .
-cp .env.example .env   # also set SEARXNG_URL, or web_search falls back to DuckDuckGo
-tg-agent
+python3 -m venv .venv
+.venv/bin/pip install -e .
+cp .env.example .env
+.venv/bin/tg-agent
 ```
+
+Without `SEARXNG_URL` search goes through DuckDuckGo. From datacenter servers it often returns a captcha, so it is better to run SearXNG.
 
 ## Commands
 
-| Command | Description |
+<img src="docs/images/files.png" width="420" alt="Commands and files">
+
+| Command | What it does |
 |---|---|
-| `/reset` | Clear conversation history (facts are kept) |
-| `/memory`, `/forget_all` | Show / delete saved facts |
-| `/reminders` | Pending reminders |
-| `/files`, `/get <path>` | List / download workspace files |
-| `/tools` | Available tools (built-in + MCP) |
+| `/start`, `/help` | Help |
+| `/reset` | Clear chat history. Facts stay |
+| `/memory` | What the bot remembers about you |
+| `/forget_all` | Delete all facts |
+| `/reminders` | List of reminders |
+| `/files` | Your files |
+| `/get <path>` | Download a file |
+| `/tools` | List of tools |
 | `/id` | Your Telegram id |
 
 ## MCP servers
@@ -62,27 +102,35 @@ tg-agent
 cp mcp.json.example mcp.json
 ```
 
-Then uncomment the `mcp.json` volume in `docker-compose.yml`, set `MCP_CONFIG=/app/mcp.json` in `.env` and restart. The Docker image ships with Node.js (`npx`) and `uv` (`uvx`), so most servers work out of the box. Each MCP tool shows up as `<server>__<tool>`. `${VAR}` placeholders in `env` are expanded from the container environment. Remote servers are supported via `"url"`.
+Then:
 
-## Configuration
+1. Put your servers into `mcp.json`.
+2. In `docker-compose.yml` uncomment the line `- ./mcp.json:/app/mcp.json:ro`.
+3. Add `MCP_CONFIG=/app/mcp.json` to `.env`.
+4. Restart: `docker compose up -d`.
 
-| Variable | Default | Description |
+The image already has Node.js (`npx`) and `uv` (`uvx`), so most servers start right away. The agent sees the tools as `<server>__<tool>`, check with `/tools`. If a server fails to start, the bot writes it to the log and keeps working without it.
+
+## All settings
+
+| Variable | Default | What for |
 |---|---|---|
-| `TELEGRAM_BOT_TOKEN` | — | Bot token from @BotFather (required) |
-| `ALLOWED_USERS` | *(empty = everyone)* | Comma-separated Telegram user ids |
-| `LLM_BASE_URL` | OpenAI | OpenAI-compatible endpoint |
-| `LLM_API_KEY` | — | API key |
-| `LLM_MODEL` | — | Model name (required) |
-| `LLM_TEMPERATURE` | provider default | Sampling temperature |
-| `TIMEZONE` | `UTC` | Used for time and reminders |
-| `SYSTEM_PROMPT` | built-in | Custom personality / instructions |
-| `HISTORY_LIMIT` | `30` | Messages of history sent to the LLM |
-| `MAX_TOOL_ROUNDS` | `8` | Max tool-call rounds per message |
-| `MCP_CONFIG` | — | Path to `mcp.json` |
-| `SEARXNG_URL` | set in compose | SearXNG base URL; DuckDuckGo fallback if empty |
-| `DATA_DIR` | `data` | SQLite DB and workspace location |
+| `TELEGRAM_BOT_TOKEN` | none, required | Token from @BotFather |
+| `ALLOWED_USERS` | empty, lets everyone in | Telegram ids separated by commas |
+| `LLM_BASE_URL` | OpenAI | Model API address |
+| `LLM_API_KEY` | none | API key |
+| `LLM_MODEL` | none, required | Model name |
+| `LLM_TEMPERATURE` | provider default | Temperature |
+| `TIMEZONE` | `UTC` | Timezone for time and reminders |
+| `SYSTEM_PROMPT` | built-in | Your own rules for the agent |
+| `HISTORY_LIMIT` | `30` | How many last messages go to the model |
+| `MAX_TOOL_ROUNDS` | `8` | How many tool rounds the agent can do per message |
+| `MCP_CONFIG` | none | Path to `mcp.json` |
+| `SEARXNG_URL` | set in compose | SearXNG address. If empty, search goes through DuckDuckGo |
+| `DATA_DIR` | `data` | Where the database and files are stored |
+| `TELEGRAM_API_URL` | none | Address of your own Bot API server, if you have one |
 
-## Writing your own tool
+## Your own tool
 
 ```python
 from tg_agent.tools import tool
@@ -101,24 +149,24 @@ async def weather(ctx, args):
     return f"It's sunny in {args['city']}"
 ```
 
-Register it in `tg_agent/__main__.py` with `registry.register(weather)`, or expose it from an MCP server so no fork is needed.
+Register it in `src/tg_agent/__main__.py` with `registry.register(weather)`. Or make an MCP server, then you don't have to touch the bot code.
 
 ## Development
 
 ```bash
 pip install -e ".[dev]"
-pytest && ruff check .
+pytest
+ruff check . && ruff format --check .
 ```
 
-## Roadmap
+In tests Telegram is replaced with a local stub (`tests/fake_telegram.py`), so no token is needed.
 
-- [ ] Voice messages (Whisper transcription)
-- [ ] Images / vision
-- [ ] Scheduled agent tasks ("every morning send me a news digest")
-- [ ] Streaming responses
-- [ ] Group chats
+## What's next
 
-PRs welcome.
+- voice messages
+- images
+- scheduled tasks ("send me news every morning")
+- group chats
 
 ## License
 

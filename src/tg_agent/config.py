@@ -5,10 +5,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_SYSTEM_PROMPT = (
-    "You are a helpful personal AI agent living in Telegram. "
-    "Answer in the user's language. Be concise. "
-    "Use tools when they help: search the web, read pages, manage files, remember facts, set reminders. "
-    "When the user tells you something worth keeping (name, preferences, plans), save it with `remember`."
+    "You are a personal assistant in a Telegram chat. "
+    "Reply in the language the user writes in. Keep answers short. "
+    "You have tools: web search, reading web pages, files, long-term memory and reminders. Use them when needed. "
+    "If the user tells you something about themselves that is worth keeping (name, city, preferences, plans), "
+    "save it with the remember tool."
 )
 
 
@@ -40,6 +41,7 @@ class Settings:
     data_dir: Path = Path("data")
     mcp_config: Path | None = None
     searxng_url: str | None = None
+    telegram_api_url: str | None = None
     timezone: str = "UTC"
     history_limit: int = 30
     max_tool_rounds: int = 8
@@ -79,6 +81,7 @@ class Settings:
             data_dir=Path(get("DATA_DIR", "data")),
             mcp_config=Path(mcp_raw) if mcp_raw else None,
             searxng_url=get("SEARXNG_URL") or None,
+            telegram_api_url=get("TELEGRAM_API_URL") or None,
             timezone=get("TIMEZONE", "UTC"),
             history_limit=int(get("HISTORY_LIMIT", "30")),
             max_tool_rounds=int(get("MAX_TOOL_ROUNDS", "8")),

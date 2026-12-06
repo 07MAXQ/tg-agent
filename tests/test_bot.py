@@ -57,7 +57,7 @@ async def make(memory, tmp_path, llm, allowed=frozenset({42})):
 async def test_allowlist_blocks_strangers(memory, tmp_path):
     dp, bot, session = await make(memory, tmp_path, FakeLLM([]))
     await dp.feed_update(bot, update(7, "hi"))
-    assert replies(session) == ["Access denied. Your Telegram id is 7 — add it to ALLOWED_USERS."]
+    assert replies(session) == ["Access denied. Your Telegram id is 7, add it to ALLOWED_USERS."]
 
 
 async def test_text_goes_to_agent_and_markdown_rendered(memory, tmp_path):

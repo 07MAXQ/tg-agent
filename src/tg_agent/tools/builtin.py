@@ -247,7 +247,7 @@ async def list_reminders(ctx: ToolContext, args: dict) -> str:
     items = await ctx.memory.reminders(ctx.chat_id)
     if not items:
         return "No pending reminders."
-    return "\n".join(f"#{r.id} {r.due_at.astimezone(ctx.tz):%Y-%m-%d %H:%M} — {r.text}" for r in items)
+    return "\n".join(f"#{r.id} {r.due_at.astimezone(ctx.tz):%Y-%m-%d %H:%M}  {r.text}" for r in items)
 
 
 @tool(
