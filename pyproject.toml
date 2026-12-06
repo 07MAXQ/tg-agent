@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tg-agent"
+version = "0.1.0"
+description = "Self-hosted AI agent in Telegram: memory, tools, reminders, MCP and any OpenAI-compatible LLM."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "07MAXQ" }]
+keywords = ["telegram", "ai-agent", "llm", "mcp", "openai", "ollama", "self-hosted"]
+dependencies = [
+    "aiogram>=3.20",
+    "openai>=1.60",
+    "aiosqlite>=0.20",
+    "httpx>=0.27",
+    "beautifulsoup4>=4.12",
+    "mcp>=1.10",
+    "python-dotenv>=1.0",
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
+
+[project.scripts]
+tg-agent = "tg_agent.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/07MAXQ/tg-agent"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tg_agent"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
